@@ -1,27 +1,38 @@
-# Map of the World (Streamlit)
+# Map of the World
 
 An interactive world map, after UN Geospatial Map No. 4651 Rev.4.
 
-- Drag to pan, scroll to zoom, hover for country names
-- Click a country (or search in the sidebar) to zoom in and see its fact sheet
-- Neighbouring countries are shaded; click a neighbour button to hop across the border
-- "Colour by region" toggle and a "Surprise me" button
+**Live site:** https://thandav27.github.io/world-map-realistic-sizes/
 
-## Run locally
+- Drag to pan, scroll or pinch to zoom, hover for country names
+- Click a country (or search by name or capital) to zoom in and see its fact sheet
+- Neighbouring countries are shaded; click a neighbour to hop across the border
+- "Colour by region", label toggle and a "Surprise me" button
+- Light and dark mode, works on phones
 
-```bash
-pip install -r requirements.txt
-streamlit run app.py
+## How it's built
+
+A single static page (`index.html`) using [D3](https://d3js.org) and TopoJSON, served by GitHub Pages.
+
+```
+index.html                 the web app
+assets/countries-50m.json  country boundaries (TopoJSON)
+assets/facts.json          capitals, languages, currencies, borders
+streamlit/                 the same map as a Streamlit app (Python + folium)
 ```
 
-## Deploy for free
+Run the web version locally:
 
-Push this folder to a GitHub repo, then create an app on https://share.streamlit.io
-pointing at `app.py`.
+```bash
+python -m http.server 8000
+# open http://localhost:8000
+```
+
+Run the Streamlit version: see [streamlit/README.md](streamlit/README.md).
 
 ## Data
 
-- `data/world.geojson`: country boundaries from Natural Earth 1:50m (via world-atlas), public domain
-- `data/countries.json`: capitals, languages, currencies, borders from mledoze/countries (ODbL)
+- Boundaries: [Natural Earth](https://www.naturalearthdata.com) 1:50m via [world-atlas](https://github.com/topojson/world-atlas), public domain
+- Country facts: [mledoze/countries](https://github.com/mledoze/countries), ODbL
 
-Boundaries and names shown do not imply official endorsement or acceptance.
+The boundaries and names shown and the designations used on this map do not imply official endorsement or acceptance.

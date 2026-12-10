@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Map of the World</title>
+<meta name="description" content="Interactive world map: zoom, pan, search, and click any country for a fact sheet and its neighbours.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600&family=Barlow+Semi+Condensed:wght@400;500;600&display=swap">
+<style>
+/* Layout: cartographic sheet — framed map plate with a fact sheet docked right (stacked below on phones) */
+:root{
+  --paper:#f6f8f9; --ink:#17323f; --muted:#5d7480; --rule:#c9d6dc;
+  --ocean:#e6f2f7; --land:#ffffff; --coast:#1477a3; --border:#9fb2bb; --grat:#c8dde6;
+  --accent:#009edb; --hover:#d4ecf6; --select:#009edb; --neighbor:#b6dff0;
+  --af:#e9c46a; --am:#8ecae6; --as:#f4a582; --eu:#a8c99a; --oc:#c3a6d9; --an:#dfe7ea;
+  --display:"Barlow",system-ui,sans-serif; --body:"Barlow",system-ui,sans-serif; --label:"Barlow Semi Condensed","Arial Narrow",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#0d171d; --ink:#dce9ef; --muted:#8aa1ac; --rule:#26363f;
+  --ocean:#0f2129; --land:#1d2e37; --coast:#4db6e0; --border:#3d5361; --grat:#1c333e;
+  --accent:#3dbbec; --hover:#284454; --select:#3dbbec; --neighbor:#245066;
+  --af:#9c7d2e; --am:#3c7891; --as:#9a5a42; --eu:#557a4a; --oc:#6d5585; --an:#33444d; color-scheme:dark}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 28px}
+.sheet{max-width:1400px;margin:0 auto;display:grid;gap:14px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;border-bottom:1.5px solid var(--accent);padding-bottom:10px}
+h1{margin:0;font-family:var(--display);font-weight:300;font-size:clamp(22px,3.4vw,36px);letter-spacing:.42em;color:var(--accent);text-transform:uppercase;line-height:1.1}
+.sub{font-family:var(--label);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.search{position:relative}
+.search input{font:inherit;font-size:14px;width:220px;max-width:60vw;padding:7px 10px;border:1px solid var(--rule);border-radius:4px;background:var(--land);color:var(--ink)}
+.search input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.sugg{position:absolute;top:100%;left:0;right:0;margin:4px 0 0;background:var(--land);border:1px solid var(--rule);border-radius:4px;list-style:none;padding:4px 0;z-index:20;max-height:260px;overflow:auto;box-shadow:0 6px 18px rgb(0 0 0 / .12)}
+.sugg li{padding:6px 10px;cursor:pointer;font-size:14px}
+.sugg li[aria-selected="true"],.sugg li:hover{background:var(--hover)}
+[hidden]{display:none!important}
+button{font:inherit;font-family:var(--label);font-size:13px;letter-spacing:.04em;padding:7px 11px;border:1px solid var(--rule);border-radius:4px;background:var(--land);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
+@media (max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.plate{position:relative;border:1px solid var(--ink);background:var(--ocean);overflow:hidden;aspect-ratio:1.9/1;max-width:100%;touch-action:none}
+@media (max-width:600px){.plate{aspect-ratio:1.35/1}}
+svg{display:block;width:100%;height:100%;cursor:grab}
+svg:active{cursor:grabbing}
+.grat{fill:none;stroke:var(--grat);stroke-width:.6;vector-effect:non-scaling-stroke}
+.sphere{fill:var(--ocean);stroke:var(--coast);stroke-width:1;vector-effect:non-scaling-stroke}
+.country{fill:var(--land);stroke:var(--border);stroke-width:.5;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill .15s}
+.coast{fill:none;stroke:var(--coast);stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none}
+.by-region .country[data-r="Africa"]{fill:var(--af)}
+.by-region .country[data-r="Americas"]{fill:var(--am)}
+.by-region .country[data-r="Asia"]{fill:var(--as)}
+.by-region .country[data-r="Europe"]{fill:var(--eu)}
+.by-region .country[data-r="Oceania"]{fill:var(--oc)}
+.by-region .country[data-r="Antarctic"]{fill:var(--an)}
+.country:hover{fill:var(--hover)}
+.country.nb{fill:var(--neighbor)}
+.country.sel{fill:var(--select)}
+.lbl{font-family:var(--label);font-size:10px;letter-spacing:.12em;text-transform:uppercase;fill:var(--ink);text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:var(--land);stroke-width:2.5px;stroke-linejoin:round}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--paper);font-family:var(--label);font-size:13px;letter-spacing:.03em;padding:4px 8px;border-radius:3px;white-space:nowrap;transform:translate(-50%,-130%)}
+.zoom{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:4px}
+.zoom button{width:34px;height:34px;padding:0;font-size:18px;line-height:1}
+.legend{position:absolute;left:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:4px 10px;background:color-mix(in srgb,var(--land) 88%,transparent);padding:6px 9px;border:1px solid var(--rule);border-radius:4px;font-family:var(--label);font-size:12px;max-width:calc(100% - 70px)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:10px;height:10px;border-radius:2px;display:inline-block;border:1px solid var(--border)}
+.loading{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--label);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-size:13px}
+aside{border:1px solid var(--rule);background:var(--land);border-radius:4px;padding:16px 18px;min-width:0}
+.eyebrow{font-family:var(--label);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+aside h2{margin:2px 0 2px;font-family:var(--display);font-weight:500;font-size:26px;line-height:1.15;text-wrap:balance;display:flex;gap:10px;align-items:center}
+.official{color:var(--muted);font-size:14px;margin:0 0 12px}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:7px 14px;border-top:1px solid var(--rule);padding-top:12px}
+dt{font-family:var(--label);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding-top:2px}
+dd{margin:0;font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font-size:12px;padding:2px 7px;border:1px solid var(--rule);border-radius:3px;background:transparent;font-family:var(--label);letter-spacing:.03em}
+.empty p{color:var(--muted);margin:8px 0 0}
+.empty ul{margin:10px 0 0;padding-left:18px;color:var(--muted)}
+.notes{font-family:var(--label);font-size:11.5px;color:var(--muted);line-height:1.45;border-top:1px solid var(--rule);padding-top:8px;max-width:110ch}
+.notes a{color:var(--accent)}
+@media (prefers-reduced-motion:reduce){.country{transition:none}}
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header>
+    <div>
+      <h1>Map of the World</h1>
+      <div class="sub">Interactive edition · after UN Geospatial Map No. 4651 Rev.4</div>
+    </div>
+    <div class="tools">
+      <div class="search">
+        <input id="q" type="search" placeholder="Find a country…" autocomplete="off" aria-label="Find a country" aria-controls="sugg">
+        <ul id="sugg" class="sugg" role="listbox" hidden></ul>
+      </div>
+      <button id="regionBtn" type="button" aria-pressed="false">Colour by region</button>
+      <button id="labelBtn" type="button" aria-pressed="true">Labels</button>
+      <button id="randBtn" type="button">Surprise me</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="plate" id="plate">
+      <svg id="map" role="img" aria-label="World map. Drag to pan, scroll or pinch to zoom, click a country for details."></svg>
+      <div class="loading" id="loading">Loading map…</div>
+      <div class="tip" id="tip" hidden></div>
+      <div class="legend" id="legend" hidden></div>
+      <div class="zoom">
+        <button id="zin" type="button" aria-label="Zoom in">+</button>
+        <button id="zout" type="button" aria-label="Zoom out">−</button>
+        <button id="zreset" type="button" aria-label="Reset view" style="font-size:13px">⟲</button>
+      </div>
+    </div>
+    <aside id="panel" aria-live="polite"></aside>
+  </div>
+
+  <div class="notes">
+    Boundaries: Natural Earth 1:50m via world-atlas. Country facts: mledoze/countries.
+    The boundaries and names shown and the designations used on this map do not imply official endorsement or acceptance.
+    Drag to pan, scroll or pinch to zoom, click a country to see its fact sheet and neighbours.
+    <a href="https://github.com/thandav27/world-map-realistic-sizes">Source on GitHub</a>.
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script>
+Promise.all([
+  fetch("assets/countries-50m.json").then(r => r.json()),
+  fetch("assets/facts.json").then(r => r.json())
+]).then(([TOPO, FACTS]) => { document.getElementById("loading").remove(); init(TOPO, FACTS); })
+  .catch(() => { document.getElementById("loading").textContent = "Couldn't load the map data. Refresh to try again."; });
+
+function init(TOPO, FACTS){
+  const byA3 = {};
+  for (const k in FACTS) byA3[FACTS[k][9]] = k;
+  const W = 1000, H = 520;
+  const svg = d3.select("#map").attr("viewBox", `0 0 ${W} ${H}`).attr("preserveAspectRatio","xMidYMid meet");
+  const features = topojson.feature(TOPO, TOPO.objects.countries).features;
+  features.forEach((f,i)=>{ f.key = f.id || ("x"+i); f.facts = FACTS[f.id] || null; f.name = f.facts ? f.facts[0] : f.properties.name; });
+  const projection = d3.geoNaturalEarth1().fitExtent([[10,10],[W-10,H-10]], {type:"Sphere"});
+  const path = d3.geoPath(projection);
+  const g = svg.append("g");
+  g.append("path").attr("class","sphere").attr("d", path({type:"Sphere"}));
+  g.append("path").attr("class","grat").attr("d", path(d3.geoGraticule10()));
+  const countries = g.append("g").selectAll("path").data(features).join("path")
+    .attr("class","country").attr("d", path)
+    .attr("data-r", d => d.facts ? d.facts[3] : "")
+    .attr("tabindex", 0).attr("aria-label", d=>d.name);
+  g.append("path").attr("class","coast").attr("d", path(topojson.mesh(TOPO, TOPO.objects.countries, (a,b)=>a===b)));
+
+  // labels for larger countries
+  const big = features.filter(f => path.area(f) > 900);
+  const labels = g.append("g").selectAll("text").data(big).join("text").attr("class","lbl")
+    .attr("transform", d => `translate(${projection(d3.geoCentroid(d))})`)
+    .attr("dy","0.35em").text(d => d.name.length > 18 && d.facts ? d.facts[9] : d.name);
+
+  // zoom
+  let k = 1, labelsOn = true;
+  const zoom = d3.zoom().scaleExtent([1, 24]).translateExtent([[0,0],[W,H]])
+    .on("zoom", e => { k = e.transform.k; g.attr("transform", e.transform); updateLabels(); });
+  svg.call(zoom).on("dblclick.zoom", null);
+  function updateLabels(){
+    labels.attr("font-size", 10 / k).style("stroke-width", 2.5 / k + "px")
+      .attr("display", d => (labelsOn && path.area(d) * k * k > 2500) ? null : "none");
+  }
+  d3.select("#zin").on("click", () => svg.transition().duration(300).call(zoom.scaleBy, 1.8));
+  d3.select("#zout").on("click", () => svg.transition().duration(300).call(zoom.scaleBy, 1/1.8));
+  d3.select("#zreset").on("click", () => { select(null); svg.transition().duration(600).call(zoom.transform, d3.zoomIdentity); });
+
+  // tooltip
+  const plate = document.getElementById("plate"), tip = document.getElementById("tip");
+  countries.on("pointermove", (e,d) => {
+    const r = plate.getBoundingClientRect();
+    tip.textContent = (d.facts && d.facts[6] ? d.facts[6] + " " : "") + d.name;
+    tip.style.left = (e.clientX - r.left) + "px"; tip.style.top = (e.clientY - r.top) + "px"; tip.hidden = false;
+  }).on("pointerleave", () => tip.hidden = true)
+    .on("click", (e,d) => { e.stopPropagation(); select(d, true); })
+    .on("keydown", (e,d) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(d, true); } });
+
+  // selection
+  const panel = document.getElementById("panel");
+  function zoomTo(d){
+    let b = path.bounds(d);
+    // for countries with far-flung territories, zoom to the largest piece
+    if (b[1][0] - b[0][0] > W * 0.5 && d.geometry.type === "MultiPolygon") {
+      const polys = d.geometry.coordinates.map(c => ({type:"Polygon", coordinates:c}));
+      polys.sort((a,c) => path.area(c) - path.area(a));
+      b = path.bounds(polys[0]);
+    }
+    const s = Math.max(1, Math.min(14, 0.8 / Math.max((b[1][0]-b[0][0]) / W, (b[1][1]-b[0][1]) / H)));
+    const t = d3.zoomIdentity.translate(W/2, H/2).scale(s).translate(-(b[0][0]+b[1][0])/2, -(b[0][1]+b[1][1])/2);
+    svg.transition().duration(750).call(zoom.transform, t);
+  }
+  function select(d, fly){
+    const nb = new Set(d && d.facts ? d.facts[12].split(" ").filter(Boolean).map(a => byA3[a]) : []);
+    countries.classed("sel", x => x === d).classed("nb", x => x !== d && nb.has(x.id));
+    if (d && fly) zoomTo(d);
+    render(d);
+  }
+  function render(d){
+    if (!d) {
+      panel.innerHTML = `<div class="empty"><div class="eyebrow">Fact sheet</div><h2>Pick a country</h2>
+        <p>Click any country on the map, or search for one above.</p>
+        <ul><li>Neighbouring countries are shaded lighter.</li><li>Click a neighbour to jump across a border.</li><li>Turn on “Colour by region” to see the continents.</li></ul></div>`;
+      return;
+    }
+    const f = d.facts;
+    if (!f) {
+      panel.innerHTML = `<div class="eyebrow">Territory</div><h2>${d.name}</h2><p class="official">No reference data is held for this area.</p>`;
+      return;
+    }
+    const nbs = f[12].split(" ").filter(Boolean).map(a => byA3[a]).filter(Boolean)
+      .map(id => `<button class="chip" type="button" data-id="${id}">${FACTS[id][6]} ${FACTS[id][0]}</button>`).join("");
+    panel.innerHTML = `
+      <div class="eyebrow">${f[3]}${f[4] ? " · " + f[4] : ""}</div>
+      <h2><span aria-hidden="true">${f[6]}</span>${f[0]}</h2>
+      <p class="official">${f[1]}</p>
+      <dl>
+        <dt>Capital</dt><dd>${f[2] || "—"}</dd>
+        <dt>Area</dt><dd>${f[5] ? d3.format(",")(Math.round(f[5])) + " km²" : "—"}</dd>
+        <dt>Languages</dt><dd>${f[7] || "—"}</dd>
+        <dt>Currency</dt><dd>${f[8] || "—"}</dd>
+        <dt>Codes</dt><dd>${f[9]} · ${d.id}</dd>
+        <dt>Status</dt><dd>${f[11] ? "Sovereign state" : "Dependent territory"}${f[10] ? " · landlocked" : ""}</dd>
+        <dt>Borders</dt><dd>${nbs ? `<div class="chips">${nbs}</div>` : "None by land"}</dd>
+      </dl>`;
+    panel.querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => {
+      const t = features.find(x => x.id === b.dataset.id); if (t) select(t, true);
+    }));
+  }
+  render(null);
+
+  // region colouring and labels
+  const regions = [["Africa","--af"],["Americas","--am"],["Asia","--as"],["Europe","--eu"],["Oceania","--oc"],["Antarctic","--an"]];
+  const legend = document.getElementById("legend");
+  legend.innerHTML = regions.map(([n,v]) => `<span><i style="background:var(${v})"></i>${n}</span>`).join("");
+  const regionBtn = document.getElementById("regionBtn");
+  regionBtn.addEventListener("click", () => {
+    const on = regionBtn.getAttribute("aria-pressed") !== "true";
+    regionBtn.setAttribute("aria-pressed", on); svg.classed("by-region", on); legend.hidden = !on;
+  });
+  const labelBtn = document.getElementById("labelBtn");
+  labelBtn.addEventListener("click", () => {
+    labelsOn = !labelsOn; labelBtn.setAttribute("aria-pressed", labelsOn); updateLabels();
+  });
+  document.getElementById("randBtn").addEventListener("click", () => {
+    const pool = features.filter(f => f.facts && f.facts[11]);
+    select(pool[Math.floor(Math.random() * pool.length)], true);
+  });
+
+  // search
+  const q = document.getElementById("q"), sugg = document.getElementById("sugg");
+  const names = features.filter(f => f.facts).map(f => ({f, n: f.name, o: f.facts[1], c: f.facts[2]})).sort((a,b)=>a.n.localeCompare(b.n));
+  let hits = [], idx = 0;
+  function show(){
+    const s = q.value.trim().toLowerCase();
+    if (!s) { sugg.hidden = true; return; }
+    hits = names.filter(x => x.n.toLowerCase().includes(s) || x.o.toLowerCase().includes(s) || x.c.toLowerCase().includes(s))
+      .sort((a,b) => (b.n.toLowerCase().startsWith(s)) - (a.n.toLowerCase().startsWith(s))).slice(0, 8);
+    idx = 0;
+    sugg.innerHTML = hits.length ? hits.map((h,i) => `<li role="option" data-i="${i}" aria-selected="${i===0}">${h.f.facts[6]} ${h.n}${h.c && !h.n.toLowerCase().includes(s) ? ` <span style="color:var(--muted)">· ${h.c}</span>` : ""}</li>`).join("")
+      : `<li style="color:var(--muted);cursor:default">No match</li>`;
+    sugg.hidden = false;
+  }
+  function pick(i){ if (!hits[i]) return; select(hits[i].f, true); q.value = ""; sugg.hidden = true; q.blur(); }
+  q.addEventListener("input", show);
+  q.addEventListener("keydown", e => {
+    if (sugg.hidden || !hits.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); idx = (idx + (e.key==="ArrowDown"?1:-1) + hits.length) % hits.length;
+      sugg.querySelectorAll("li").forEach((li,i)=>li.setAttribute("aria-selected", i===idx)); }
+    else if (e.key === "Enter") { e.preventDefault(); pick(idx); }
+    else if (e.key === "Escape") sugg.hidden = true;
+  });
+  sugg.addEventListener("mousedown", e => { const li = e.target.closest("li[data-i]"); if (li) { e.preventDefault(); pick(+li.dataset.i); } });
+  q.addEventListener("blur", () => setTimeout(() => sugg.hidden = true, 120));
+
+  updateLabels();
+}
+</script>
+</body>
+</html>
